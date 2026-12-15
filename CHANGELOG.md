@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Fixed
+
+- **One Ctrl+Z in the image editor undoes one step.** Each time the editor redrew its window (picking a colour from the picture does), it added one more copy of its keyboard shortcuts, so after a few picks one Ctrl+Z undid several steps at once, and Ctrl+Y redid several. The shortcuts are now bound once per window.
+
 ## [0.7.0]
 
 The first release of this fork, on upstream's 0.6.2.

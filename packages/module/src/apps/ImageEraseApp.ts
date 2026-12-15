@@ -223,12 +223,19 @@ class ImageEraseApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this.#applyZoom();
     });
     this.#updateUndoButtonState();
+  }
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  override async _onFirstRender(context: any, options: any): Promise<void> {
+    await super._onFirstRender(context, options);
     // Ctrl/Cmd+Z undoes the last step, Ctrl/Cmd+Shift+Z (or Ctrl+Y) redoes it.
     // The stage is focusable and gets focus when the user paints, so the
     // shortcut works right after an edit without hijacking Foundry's own
     // shortcuts elsewhere.
-    root.addEventListener('keydown', (e: KeyboardEvent) => {
+    // Bound here, once, not in `_onRender`: `this.element` is the window itself, which ApplicationV2 keeps across
+    // re-renders (only the part's contents are replaced). A listener added on every render piled up, one per render
+    // (picking a colour from the picture re-renders), and one Ctrl+Z then undid that many steps. `dev:erase` checks it.
+    this.element.addEventListener('keydown', (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).tagName === 'INPUT') return;
       const key = e.key.toLowerCase();
       if (key === 'z' && !e.shiftKey) ImageEraseApp.#onUndo.call(this);

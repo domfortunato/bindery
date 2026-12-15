@@ -23,6 +23,7 @@
     "deploy:foundry": "node tools/deploy-to-foundry.mjs",
     "dev:setup": "node tools/dev/e2e-setup.mjs",
     "dev:import": "node tools/dev/e2e-import.mjs",
+    "dev:erase": "node tools/dev/e2e-erase.mjs",
     "check:manifest": "node tools/check-manifest.mjs",
     "package": "node tools/package-module.mjs && node tools/check-manifest.mjs",
     "recount:fragmentation": "node tools/recount-fragmentation.mjs",
