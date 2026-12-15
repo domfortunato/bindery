@@ -13,20 +13,20 @@
  * source (`resources/app/common/documents/{scene,level}.mjs`), not guessed
  * — always verify against the actually installed version.
  *
- * `Scene.create()` ALWAYS creates one DEFAULT,
- * EMPTY Level with the fixed ID `defaultLevel0000`
- * (`BaseScene.metadata.defaultLevelId`, `scene.mjs`) and sets `initialLevel`
- * to that very level. The first version of this code called
- * `scene.createEmbeddedDocuments('Level', [...])`, which ADDED A SECOND,
- * NEW Level with the real background — the scene was created correctly,
- * but STILL showed the empty default level (because `initialLevel` was
- * never changed), and the new level with the image was "hidden" in the
- * background. Symptom: "the scene gets created, but without the image" —
- * confirmed by directly reading the world's LevelDB database
- * (`worlds/<world>/data/scenes/*.log`): both `Level` entities existed, but
- * `initialLevel` pointed at the EMPTY one. Fix: UPDATE (don't create a new)
- * default Level under its fixed ID — one level, the correct background,
- * `initialLevel` already points to it automatically.
+ * The background therefore goes in the create data as the Scene's one Level, under the id
+ * `Scene.create()` would give its default Level (`BaseScene.metadata.defaultLevelId`,
+ * `defaultLevel0000`), with `initialLevel` pointing at it. Core's `Scene#_preCreate` (client
+ * `documents/scene.mjs`, 14.371) adds its own empty default Level only when the create data has
+ * no `levels`, and makes the Scenes sidebar thumbnail only when the initial Level already has a
+ * background at creation. An earlier version created the Scene bare and then updated the default
+ * Level's background (`updateEmbeddedDocuments`): the background was right, but every imported
+ * Scene had no thumbnail (a blank tile in the Scenes directory), and a failed second step left a
+ * Scene to delete. (Adding a SECOND Level, as the very first version did, leaves `initialLevel`
+ * on the empty default one: "the scene gets created, but without the image".)
+ *
+ * Core makes that thumbnail only while a Scene is drawn (`canvas.ready`); in a world with no
+ * Scene on the canvas this module makes it after the create, as the Scenes directory's
+ * "Generate Thumbnail" does. A thumbnail is cosmetic: failing to make one never fails the import.
  */
 
 const DEFAULT_LEVEL_ID = 'defaultLevel0000';
@@ -76,33 +76,27 @@ export async function createSceneFromImage(input: CreateSceneFromImageInput): Pr
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const SceneCls = (foundry.documents as any).Scene ?? (globalThis as any).Scene;
-  const scene = await SceneCls.create(sceneData);
+  const scene = await SceneCls.create({
+    ...sceneData,
+    levels: [{ _id: DEFAULT_LEVEL_ID, name: input.name, background: { src: input.imagePath } }],
+    initialLevel: DEFAULT_LEVEL_ID,
+  });
   if (!scene) {
     throw new Error('Bindery | failed to create the scene');
   }
-
-  // [discovery #2 above] UPDATE the default Level (it already exists,
-  // `initialLevel` already points to it) — do NOT create a second one.
-  // `updateEmbeddedDocuments` with a matching `_id` modifies the existing
-  // embedded collection entry.
-  try {
-    await scene.updateEmbeddedDocuments('Level', [
-      {
-        _id: DEFAULT_LEVEL_ID,
-        name: input.name,
-        background: { src: input.imagePath },
-      },
-    ]);
-  } catch (err) {
-    // The scene exists but has no background. Left behind it would stay in the world as an empty scene, and importing
-    // the image again would add another one beside it: remove it, so that a failed import leaves nothing.
-    try {
-      await scene.delete();
-    } catch (deleteErr) {
-      console.warn(`Bindery | could not remove the scene "${input.name}" left without a background:`, deleteErr);
-    }
-    throw err;
-  }
+  if (!scene.thumb) await addThumbnail(scene);
 
   return scene;
+}
+
+/** The Scenes directory's "Generate Thumbnail", for a Scene core made none for: never throws. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function addThumbnail(scene: any): Promise<void> {
+  try {
+    if (game.settings!.get('core', 'noCanvas') || !game.user?.can('FILES_UPLOAD')) return;
+    const { thumb } = (await scene.createThumbnail()) ?? {};
+    if (thumb) await scene.update({ thumb }, { diff: false });
+  } catch (err) {
+    console.warn(`Bindery | could not make a thumbnail for the scene "${scene.name}":`, err);
+  }
 }
