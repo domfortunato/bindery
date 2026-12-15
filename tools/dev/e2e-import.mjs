@@ -53,8 +53,14 @@ try {
 	p.check(!(await page.$("#bindery-wizard .notification.error")), "the analysis reports no error", await textOf(page, "#bindery-wizard .notification.error"));
 
 	// 2. The review screen.
+	// A review that cannot be built leaves the wizard open with its error, and the cause only in the console.
+	const binderyWarnings = [];
+	page.on("console", (m) => { if (m.type() === "warning" && m.text().startsWith("Bindery |")) binderyWarnings.push(m.text()); });
 	await page.click("#bindery-wizard [data-action=openReview]");
-	await page.waitForSelector("#bindery-review .bindery-image-row", { timeout: scaled(120000) });
+	await page.waitForSelector("#bindery-review .bindery-image-row, #bindery-wizard .notification.error", { timeout: scaled(120000) });
+	if (!(await page.$("#bindery-review .bindery-image-row"))) {
+		throw new Error(`the review was not built: "${await textOf(page, "#bindery-wizard .notification.error")}"; ${binderyWarnings.at(-1) ?? "no Bindery warning in the console"}`);
+	}
 	const rows = () => page.evaluate(() => [...document.querySelectorAll("#bindery-review .bindery-image-row")].map((r) => ({
 		id: r.dataset.imageId,
 		checked: r.querySelector(".bindery-check")?.checked ?? null,

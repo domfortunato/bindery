@@ -5,6 +5,7 @@ import type { DecodedImage } from './normalizeDecodedImage.js';
 import type { Rect } from '../geometry.js';
 import type { ImageEntry } from '../inventory/imageRegistry.js';
 import type { Diagnostic } from '../text/types.js';
+import { sha256Hex } from '../sha256.js';
 
 /**
  * Deduplication and target classification. Only AFTER decoding is `contentHash` available — we
@@ -12,9 +13,9 @@ import type { Diagnostic } from '../text/types.js';
  * final list, (3) the `scene`/`handout`/`portrait` heuristics (defaults — profiles override
  * them).
  *
- * `crypto.subtle` (Web Crypto) is used deliberately instead of `node:crypto` — a web-platform
- * standard ALSO available in Node (>=20), so it works identically in the browser and in tests
- * (the same pattern as `OffscreenCanvas`).
+ * The hash is SHA-256 through `sha256Hex` (`../sha256.ts`), never `node:crypto`: Web Crypto where
+ * the page has it, a portable implementation with the same output where it does not (a Foundry
+ * served over plain http by address is not a secure context, and has no `crypto.subtle`).
  *
  * This function DELIBERATELY does not accept a raw `DecodedImage` (48MB for a 4000x3000 image) —
  * only an already-computed `contentHash` + dimensions + an arbitrary "payload" (typically
@@ -269,12 +270,6 @@ const PORTRAIT_MAX_LONG_EDGE_PX = 400;
 const PORTRAIT_ASPECT_MIN = 0.6;
 const PORTRAIT_ASPECT_MAX = 1.1;
 
-function bytesToHex(bytes: Uint8Array): string {
-  let hex = '';
-  for (const b of bytes) hex += b.toString(16).padStart(2, '0');
-  return hex;
-}
-
 /**
  * A hash of the image's content (dimensions + RGBA pixels) — NOT a hash of
  * the PDF file or the objId, just the actual decoded content. Called BY THE
@@ -289,8 +284,7 @@ export async function computeContentHash(image: DecodedImage): Promise<string> {
   const combined = new Uint8Array(header.length + image.rgba.length);
   combined.set(header, 0);
   combined.set(image.rgba, header.length);
-  const digest = await crypto.subtle.digest('SHA-256', combined);
-  return bytesToHex(new Uint8Array(digest));
+  return sha256Hex(combined);
 }
 
 /**

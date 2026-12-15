@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   classifyTargetKind,
   closeCorrelationByHash,
@@ -74,6 +74,16 @@ describe('computeContentHash', () => {
     const a = await computeContentHash({ width: 4, height: 2, rgba: new Uint8ClampedArray(32).fill(50) });
     const b = await computeContentHash({ width: 2, height: 4, rgba: new Uint8ClampedArray(32).fill(50) });
     expect(a).not.toBe(b);
+  });
+
+  it('gives the same hash where the page has no crypto.subtle (Foundry over plain http by address)', async () => {
+    const secure = await computeContentHash(image(16, 9, 77));
+    vi.stubGlobal('crypto', {});
+    try {
+      expect(await computeContentHash(image(16, 9, 77))).toBe(secure);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

@@ -42,6 +42,7 @@ export type { OpenPreviewDocumentOptions, PreviewDocument, PreviewPageHandle, Re
 export { extractDirect } from './images/extract.js';
 export type { ExtractDirectResult, ExtractSource, PdfObjectsLike, PdfPageForExtract } from './images/extract.js';
 export { classifyTargetKind, closeCorrelationByHash, computeContentHash, finalizeImages } from './images/finalize.js';
+export { sha256Hex } from './sha256.js';
 export type {
   CorrelationClosureResult,
   FinalizedImage,

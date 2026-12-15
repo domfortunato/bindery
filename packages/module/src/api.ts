@@ -95,12 +95,6 @@ export interface CIFBuildResult {
   whiteBackgroundApplied: boolean;
 }
 
-/** SHA-256 in hex — the standard Web Crypto API (not Foundry's), for `CIFDocument.source.fileHash`. */
-async function hashArrayBuffer(data: ArrayBuffer): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 /**
  * Phase 8 orchestration over a real document in the
  * browser — the same architectural pattern as `extractImagesForReview`:
@@ -112,8 +106,10 @@ export async function buildJournalsForReview(
   fileName: string,
   opts: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void } = {},
 ): Promise<CIFBuildResult> {
-  const { buildCIFFromDocument } = await loadCore();
-  const fileHash = await hashArrayBuffer(data);
+  const { buildCIFFromDocument, sha256Hex } = await loadCore();
+  // `CIFDocument.source.fileHash`. Core's, not `crypto.subtle`: that is undefined on a Foundry served
+  // over plain http by address (not a secure context), and the review then could not be built.
+  const fileHash = await sha256Hex(data);
   const whiteBackground = game.settings!.get(MODULE_ID, 'whiteBackground') === true;
   const result = await buildCIFFromDocument(data, {
     whiteBackground,
