@@ -48,3 +48,6 @@ test/reference/label.html
 # render of a real title page and raw text dumps of real files — never committed.
 /spike/out/images/
 /spike/out/text-dumps/
+
+# Screenshots the browser probes (tools/dev) take of a failure.
+/tools/dev/out/

@@ -40,6 +40,13 @@ export default tseslint.config(
     },
   },
   {
+    // The browser probes (tools/dev): Node scripts whose `page.evaluate` callbacks run in a Foundry page.
+    files: ['tools/dev/**/*.mjs'],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser, game: 'readonly', foundry: 'readonly', canvas: 'readonly', ui: 'readonly', CONFIG: 'readonly', CONST: 'readonly' },
+    },
+  },
+  {
     // The Foundry layer (packages/module) — browser code + Foundry's global API (the types come
     // from fvtt-types, but ESLint needs its own list of globals for the no-undef rule, because it
     // doesn't read .d.ts files).
