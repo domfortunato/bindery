@@ -9,8 +9,10 @@ Bindery pulls the maps, handouts, and images that take the longest to prepare fr
 Install from Foundry's **Add-on Modules** screen using this manifest URL:
 
 ```
-https://github.com/EtrimontsWorkshop/bindery/releases/latest/download/module.json
+https://github.com/domfortunato/bindery/releases/latest/download/module.json
 ```
+
+This is a fork of [EtrimontsWorkshop/bindery](https://github.com/EtrimontsWorkshop/bindery), with its own releases: an install from the URL above updates from this fork, not from upstream. What the fork changes is in the [changelog](CHANGELOG.md).
 
 Requires Foundry VTT **v14 or later**. Earlier versions are not supported and have never been tested — Bindery relies on ApplicationV2 and the v14 `JournalEntryPage` document shape.
 

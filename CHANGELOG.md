@@ -1,3 +1,16 @@
+## [0.7.0]
+
+The first release of this fork, on upstream's 0.6.2.
+
+### Fixed
+
+- **Review & Import works on a Foundry served over plain http.** Bindery hashed every image and the PDF itself with the browser's `crypto.subtle`, which browsers only provide on a secure page: https, or localhost. On a Foundry opened by its address over plain http (a game on a home network, a server with no TLS in front of it) the review screen never opened ("Could not build a preview from this document"), and nothing could be imported. Bindery now hashes on its own where `crypto.subtle` is missing, with the same result.
+- **An imported Scene has its thumbnail in the Scenes sidebar.** The Scene was made first and its background added afterwards, so Foundry never drew a thumbnail for it. The Scene is now made with its background, and a thumbnail is drawn when Foundry's own step does not make one.
+
+### Changed
+
+- **The manifest and download links point at this fork.** An install from this fork's manifest URL updates from the fork's releases, not from upstream's.
+
 ## [0.6.2]
 
 ### Fixed
