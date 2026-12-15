@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Fixed
+
+- **The grid window suggests a map's own grid, also when its walls lie on the grid lines.** On a map whose rooms are drawn on its grid, as battle maps are, the suggestion could be a multiple of the grid, or a size neither axis showed: a 50 px grid was suggested as 125 px. A size is now checked against the smaller grids that would explain it: when the lines between its samples are lines too, the smaller grid is the map's. When one axis finds a whole multiple of the other's grid, the smaller one is suggested rather than the two averaged.
+
 ## [0.7.1]
 
 ### Fixed

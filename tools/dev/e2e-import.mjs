@@ -6,7 +6,7 @@
 //      resolution, unchecked and unassigned, and draws the page preview and the thumbnails.
 //   3. The map goes to a Scene, the portrait to a Journal handout; the target step takes a Scene folder, a
 //      Journal folder, an upload folder of the probe's own and a name prefix.
-//   4. The import asks for the map's grid (the window's suggestion is the map's own 50 px grid), uploads both
+//   4. The import asks for the map's grid (the window suggests the map's own 50 px grid, on its lines), uploads both
 //      images, and creates the Scene and the Journal: a summary links both.
 //   5. In the world: the Scene is the map's size, on its grid, its Level's background is the uploaded file,
 //      which is served, and it has a thumbnail; the Journal has one image page whose file is served, at the
@@ -111,15 +111,22 @@ try {
 	await page.waitForSelector("#bindery-grid-picker [data-action=confirm]", { timeout: scaled(60000) });
 	const grid = await page.evaluate(() => ({
 		suggested: Boolean(document.querySelector("#bindery-grid-picker .bindery-grid-picker-suggested-hint")),
-		size: Number(document.querySelector("#bindery-grid-picker input[name=size]")?.value)
+		size: Number(document.querySelector("#bindery-grid-picker input[name=size]")?.value),
+		offsetX: Number(document.querySelector("#bindery-grid-picker input[name=offsetX]")?.value),
+		offsetY: Number(document.querySelector("#bindery-grid-picker input[name=offsetY]")?.value)
 	}));
-	// The suggestion is the image analysis's guess (it has read this map's 50 px grid as 125 px): a quality of the
-	// heuristic, noted rather than checked. The GM sets the grid; the Scene must get what was set.
-	p.check(grid.size >= 20 && grid.size <= 400, "the grid window opens on a grid size in its range", grid);
-	console.log(`  note  the grid window ${grid.suggested ? "suggested" : "started at"} ${grid.size} px for the map's ${PROBE_PDF.map.grid} px grid`);
+	// The map's lines are 1 px wide at every 50 px from 0: an offset is on them when it is 0 or 1 past a multiple of 50
+	// (the edge into the line or out of it). Up to 0.7.1 the analysis read this grid as 125 px (100 on one axis,
+	// 150 on the other: the rooms' walls on the grid lines outweighed it).
+	const onLine = (offset) => [0, 1].includes(((offset % PROBE_PDF.map.grid) + PROBE_PDF.map.grid) % PROBE_PDF.map.grid);
+	p.check(grid.suggested && grid.size === PROBE_PDF.map.grid && onLine(grid.offsetX) && onLine(grid.offsetY),
+		"the grid window suggests the map's own grid: 50 px, on its lines", grid);
+	// The GM can still set the grid by hand; the Scene must get what is set.
+	await page.locator("#bindery-grid-picker input[name=size]").fill(String(PROBE_PDF.map.grid + 10));
+	const moved = await textOf(page, "#bindery-grid-picker [data-value=size]");
 	await page.locator("#bindery-grid-picker input[name=size]").fill(String(PROBE_PDF.map.grid));
 	const shown = await textOf(page, "#bindery-grid-picker [data-value=size]");
-	p.check(shown === String(PROBE_PDF.map.grid), "moving the size slider to 50 shows 50 px", shown);
+	p.check(moved === String(PROBE_PDF.map.grid + 10) && shown === String(PROBE_PDF.map.grid), "the size slider sets the grid by hand (60, then back to 50)", { moved, shown });
 	await page.click("#bindery-grid-picker [data-action=confirm]");
 	await page.waitForSelector("#bindery-review .bindery-summary", { timeout: scaled(120000) });
 	const entries = await page.evaluate(() => [...document.querySelectorAll("#bindery-review .bindery-summary-list li")]

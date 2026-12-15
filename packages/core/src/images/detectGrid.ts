@@ -25,6 +25,22 @@ import type { DecodedImage } from './normalizeDecodedImage.js';
  *    period (2p, 3p... also hit every second/third line) — instead of
  *    taking the global maximum, we take the SMALLEST period whose score is
  *    close enough to the maximum (`HARMONIC_TOLERANCE`).
+ * 4) [discovery, the fork's dev:import probe] point 3 alone is not enough on
+ *    a map, whose walls lie on its grid lines: a multiple of the grid whose
+ *    few samples land on walls more often averages higher than the grid
+ *    itself, past the tolerance. A 50 px grid under rooms came out as 100 on
+ *    one axis and 150 on the other (and 125 as their mean). So the period
+ *    chosen is then tested against its divisors d = p/k, smallest first: if p
+ *    is a multiple of a grid d, the points of d's lattice BETWEEN p's samples
+ *    are lines too. Their MEDIAN tells: for a true divisor every one of them
+ *    is a line; for a false one fewer than half are (gcd(m,k)-1 of the k-1
+ *    points between two of p's, for p = m grids), so the median is the
+ *    background. There are many such points, unlike p's own few samples, so
+ *    a few strong walls don't move it (`DIVISOR_LINE_SHARE`).
+ * 5) Two axes that disagree: when one period is a whole multiple of the
+ *    other, the grid is the smaller one (it explains the lines of both axes;
+ *    the other axis's lines in between were too faint); otherwise their mean,
+ *    the confidence lowered by the disagreement either way.
  *
  * Confidence (`confidence`) is calibrated PROVISIONALLY (no reference set of
  * real maps with known grids yet, unlike the thresholds in
@@ -59,17 +75,64 @@ const MIN_IMAGE_EDGE_PX = 40;
  */
 const HARMONIC_TOLERANCE = 0.92;
 
+/**
+ * A divisor d of the chosen period is the grid (point 4) when the median of the points of its lattice between the
+ * chosen period's samples stands above the profile's median by at least this share of what those samples stand above
+ * it: lines, not background. Low, because walls on the grid lines make the chosen period's own samples stronger than
+ * a plain line (up to 1/0.25 - 1 = 3 times a line's strength more); a false divisor's points between are background,
+ * a median of about 0.
+ */
+const DIVISOR_LINE_SHARE = 0.25;
+
+/** Fewer points between than this tell nothing: the divisor is not taken. */
+const MIN_DIVISOR_POINTS = 3;
+
+/** A larger period counts as a whole multiple of a smaller one when the ratio is this close to a whole number (a scaled map is off by a pixel). */
+const MULTIPLE_TOLERANCE = 0.03;
+
 interface AxisCandidate {
   period: number;
   phase: number;
   confidence: number;
 }
 
+/** The median of `profile` at o, o+p, o+2p, ... (`buf` is scratch space at least n/p long). */
+function medianAt(profile: Float64Array, o: number, p: number, buf: Float64Array): number {
+  let k = 0;
+  for (let i = o; i < profile.length; i += p) buf[k++] = profile[i]!;
+  const sorted = buf.subarray(0, k).sort();
+  return k % 2 === 1 ? sorted[(k - 1) / 2]! : (sorted[k / 2 - 1]! + sorted[k / 2]!) / 2;
+}
+
+/**
+ * Point 4: the smallest divisor d = p/k (d >= minP) whose lattice, through `phase`, has lines between p's samples as
+ * well; `p` itself when none has.
+ */
+function smallestGridDividing(profile: Float64Array, p: number, phase: number, minP: number, profileMedian: number, buf: Float64Array): number {
+  const n = profile.length;
+  const onSamples = medianAt(profile, phase, p, buf) - profileMedian;
+  if (!(onSamples > 0)) return p;
+  for (let k = Math.floor(p / minP); k >= 2; k--) {
+    const d = Math.round(p / k);
+    if (d < minP || d >= p) continue;
+    let count = 0;
+    for (let i = phase % d; i < n; i += d) {
+      if ((((i - phase) % p) + p) % p !== 0) buf[count++] = profile[i]!;
+    }
+    if (count < MIN_DIVISOR_POINTS) continue;
+    const sorted = buf.subarray(0, count).sort();
+    const between = (count % 2 === 1 ? sorted[(count - 1) / 2]! : (sorted[count / 2 - 1]! + sorted[count / 2]!) / 2) - profileMedian;
+    if (between >= DIVISOR_LINE_SHARE * onSamples) return d;
+  }
+  return p;
+}
+
 /**
  * Finds the best period+phase in a 1D edge-strength profile. Complexity: for
  * EVERY period candidate `p`, the total work across all phases `o` in [0,p)
  * is exactly `n` samples (p phases times n/p samples each) — so the TOTAL
- * work is `n * (maxP-minP)`, independent of how large `p` itself is.
+ * work is `n * (maxP-minP)`, independent of how large `p` itself is. Point 4
+ * adds one sort of the profile and one small sort per divisor tried.
  */
 function findAxisPeriod(profile: Float64Array, minP: number, maxP: number): AxisCandidate | null {
   const n = profile.length;
@@ -115,6 +178,12 @@ function findAxisPeriod(profile: Float64Array, minP: number, maxP: number): Axis
     }
   }
   if (chosenIdx < 0) return null;
+
+  const sortedProfile = Float64Array.from(profile).sort();
+  const profileMedian = n % 2 === 1 ? sortedProfile[(n - 1) / 2]! : (sortedProfile[n / 2 - 1]! + sortedProfile[n / 2]!) / 2;
+  const chosenPeriod = minP + chosenIdx;
+  const grid = smallestGridDividing(profile, chosenPeriod, phases[chosenIdx]!, minP, profileMedian, new Float64Array(n));
+  if (grid !== chosenPeriod) chosenIdx = grid - minP;
 
   // Confidence: how much the chosen score stands out against the AVERAGE of
   // the whole profile (the edge "noise" level) — NOT against other periods
@@ -173,6 +242,16 @@ export function detectGrid(image: DecodedImage, opts: DetectGridOptions = {}): G
     const larger = Math.max(colResult.period, rowResult.period);
     const smaller = Math.min(colResult.period, rowResult.period);
     const agreement = smaller / larger; // 1 = identical periods on both axes, <1 = mismatch
+    const multiple = larger / smaller;
+    if (larger !== smaller && Math.abs(multiple - Math.round(multiple)) <= MULTIPLE_TOLERANCE * Math.round(multiple)) {
+      // One axis found a whole multiple of the other's grid (see point 5): the smaller grid, its lines on both axes.
+      return {
+        size: smaller,
+        offsetX: colResult.phase % smaller,
+        offsetY: rowResult.phase % smaller,
+        confidence: Math.min(colResult.confidence, rowResult.confidence) * agreement,
+      };
+    }
     return {
       size: Math.round((colResult.period + rowResult.period) / 2),
       offsetX: colResult.phase,
